@@ -75,7 +75,14 @@ export default function Annotate() {
       drawRegions(await loadUtts());
       reg.enableDragSelection({ color: COLORS.new });
     });
-    w.on('error', (e) => setError(new Error(`Audio: ${e?.message || e}`)));
+        w.on('error', async (e) => {
+      let detail = e?.message || String(e);
+      try {
+        const r = await fetch(mediaUrl(`/recordings/${id}/audio`));
+        if (!r.ok) detail = (await r.json()).error || detail;
+      } catch {}
+      setError(new Error(`Audio could not be loaded: ${detail}`));
+    });
 
     reg.on('region-created', (r) => {
       if (uttsRef.current.some((u) => u._id === r.id)) return; // a saved one being drawn
