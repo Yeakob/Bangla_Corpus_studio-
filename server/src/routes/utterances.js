@@ -137,8 +137,15 @@ utterancesRouter.get(
   ah(async (req, res) => {
     const u = await Utterance.findById(req.params.id);
     if (!u) throw new HttpError(404, 'Utterance not found');
-    const rec = await Recording.findById(u.recording);
-    const clip = await sliceWav(path.join(config.uploadDir, rec.filePath), u.start, u.end);
+        const rec = await Recording.findById(u.recording);
+    if (!rec) throw new HttpError(404, 'Recording for this utterance no longer exists');
+    let clip;
+    try {
+      clip = await sliceWav(path.join(config.uploadDir, rec.filePath), u.start, u.end);
+    } catch (e) {
+      if (e.code === 'ENOENT') throw new HttpError(404, `Audio file missing on the server: ${rec.filePath}`);
+      throw e;
+    }
     res.type('audio/wav').send(clip);
   })
 );
