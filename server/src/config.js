@@ -1,12 +1,16 @@
 import path from 'node:path';
-import 'dotenv/config';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+
+const SERVER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+dotenv.config({ path: path.join(SERVER_ROOT, '.env'), quiet: true });
 
 export const config = {
   port: Number(process.env.PORT || 4000),
   mongoUri: process.env.MONGO_URI || 'mongodb://localhost:27017/corpus_studio',
   jwtSecret: process.env.JWT_SECRET || 'dev-secret-change-me',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
-  uploadDir: path.resolve(process.env.UPLOAD_DIR || 'uploads'),
+  uploadDir: path.resolve(SERVER_ROOT, process.env.UPLOAD_DIR || 'uploads'),
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   maxAudioMb: Number(process.env.MAX_AUDIO_MB || 200),
 };
