@@ -123,9 +123,16 @@ recordingsRouter.get(
   '/:id/audio',
   ah(async (req, res) => {
     const rec = await Recording.findById(req.params.id);
-    if (!rec) throw new HttpError(404, 'Recording not found');
+    if (!rec) throw new HttpError(404, 'Recording not found in the database (it may have been deleted or withdrawn)');
+    const file = path.join(config.uploadDir, rec.filePath);
+    try {
+      await fs.access(file);
+    } catch {
+      console.error(`[audio] missing file for recording ${rec._id}: ${file}`);
+      throw new HttpError(404, `Audio file missing on the server: ${rec.filePath}`);
+    }
     res.type('audio/wav');
-    res.sendFile(path.join(config.uploadDir, rec.filePath)); // supports Range requests
+    res.sendFile(file);
   })
 );
 
