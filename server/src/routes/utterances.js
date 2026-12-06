@@ -5,7 +5,8 @@ import { config, DIALECTS } from '../config.js';
 import { Recording, Utterance, nextSeq, SPEECH_TYPES } from '../models/index.js';
 import { requireAuth, allow } from '../middleware/auth.js';
 import { ah, HttpError, onlySent } from '../utils/helpers.js';
-import { sliceWav } from '../utils/wav.js';
+import { sliceWavBuffer } from '../utils/wav.js';
+import { getBuffer } from '../utils/storage.js';
 
 export const utterancesRouter = Router();
 utterancesRouter.use(requireAuth);
@@ -141,7 +142,8 @@ utterancesRouter.get(
     if (!rec) throw new HttpError(404, 'Recording for this utterance no longer exists');
     let clip;
     try {
-      clip = await sliceWav(path.join(config.uploadDir, rec.filePath), u.start, u.end);
+      const buf = await getBuffer(rec.filePath);
+      clip = await sliceWavBuffer(buf, u.start, u.end);
     } catch (e) {
       if (e.code === 'ENOENT') throw new HttpError(404, `Audio file missing on the server: ${rec.filePath}`);
       throw e;

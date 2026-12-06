@@ -5,7 +5,8 @@ import { config, DIALECT_KEYS } from '../config.js';
 import { Consent, Utterance } from '../models/index.js';
 import { requireAuth, allow } from '../middleware/auth.js';
 import { ah, HttpError, splitSpeakers } from '../utils/helpers.js';
-import { sliceWav } from '../utils/wav.js';
+import { sliceWavBuffer } from '../utils/wav.js';
+import { getBuffer } from '../utils/storage.js';
 
 export const exportRouter = Router();
 exportRouter.use(requireAuth, allow('reviewer'));
@@ -168,8 +169,14 @@ exportRouter.get(
     zip.append(README, { name: `${name}/README.md` });
 
     if (includeAudio) {
+      const recCache = new Map();
       for (const r of rows) {
-        const clip = await sliceWav(path.join(config.uploadDir, r._recordingPath), r.start, r.end);
+        let buf = recCache.get(r._recordingPath);
+        if (!buf) {
+          buf = await getBuffer(r._recordingPath);
+          recCache.set(r._recordingPath, buf);
+        }
+        const clip = await sliceWavBuffer(buf, r.start, r.end);
         zip.append(clip, { name: `${name}/${r.audio}` });
       }
     }

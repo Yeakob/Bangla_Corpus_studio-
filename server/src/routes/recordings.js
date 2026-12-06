@@ -8,6 +8,7 @@ import { Interview, Recording, Speaker, Utterance } from '../models/index.js';
 import { requireAuth, allow } from '../middleware/auth.js';
 import { ah, HttpError } from '../utils/helpers.js';
 import { analyzeWav } from '../utils/wav.js';
+import { deleteFile, putFile, sendStoredFile } from '../utils/storage.js';
 
 export const recordingsRouter = Router();
 recordingsRouter.use(requireAuth);
@@ -73,10 +74,8 @@ recordingsRouter.post(
         uploadedBy: req.user._id,
         notes: body.notes,
       });
-      const rel = path.join('audio', speaker.dialect, speaker.speakerId, `${recording._id}.wav`);
-      await fs.mkdir(path.join(config.uploadDir, path.dirname(rel)), { recursive: true });
-      await fs.rename(tmp, path.join(config.uploadDir, rel));
-      recording.filePath = rel;
+      const rel = `audio/${speaker.dialect}/${speaker.speakerId}/${recording._id}.wav`;
+      recording.filePath = await putFile(rel, tmp, 'audio/wav');
       await recording.save();
       res.status(201).json({ recording, duplicate: false });
     } finally {
@@ -124,15 +123,7 @@ recordingsRouter.get(
   ah(async (req, res) => {
     const rec = await Recording.findById(req.params.id);
     if (!rec) throw new HttpError(404, 'Recording not found in the database (it may have been deleted or withdrawn)');
-    const file = path.join(config.uploadDir, rec.filePath);
-    try {
-      await fs.access(file);
-    } catch {
-      console.error(`[audio] missing file for recording ${rec._id}: ${file}`);
-      throw new HttpError(404, `Audio file missing on the server: ${rec.filePath}`);
-    }
-    res.type('audio/wav');
-    res.sendFile(file);
+    await sendStoredFile(rec.filePath, req, res, 'audio/wav');
   })
 );
 
@@ -155,7 +146,7 @@ recordingsRouter.delete(
   ah(async (req, res) => {
     const rec = await Recording.findById(req.params.id);
     if (!rec) throw new HttpError(404, 'Recording not found');
-    await fs.rm(path.join(config.uploadDir, rec.filePath), { force: true });
+    await deleteFile(rec.filePath);
     await Utterance.deleteMany({ recording: rec._id });
     await rec.deleteOne();
     res.json({ ok: true });

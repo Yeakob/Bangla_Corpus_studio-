@@ -5,6 +5,7 @@ import bcrypt from 'bcryptjs';
 import { config } from './config.js';
 import { createApp } from './app.js';
 import { User } from './models/index.js';
+import { isCloudStorage } from './utils/storage.js';
 
 await fs.mkdir(path.join(config.uploadDir, 'tmp'), { recursive: true });
 await mongoose.connect(config.mongoUri);
@@ -20,5 +21,9 @@ if ((await User.countDocuments()) === 0) {
 
 createApp().listen(config.port, () => {
   console.log(`[api] Corpus Studio on http://localhost:${config.port}`);
-  console.log(`[api] uploads in ${config.uploadDir}`);
+  console.log(
+    isCloudStorage()
+      ? `[api] storage: Supabase bucket "${config.supabaseBucket}" (local fallback: ${config.uploadDir})`
+      : `[api] uploads in ${config.uploadDir}`
+  );
 });

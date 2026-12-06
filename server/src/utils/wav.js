@@ -91,6 +91,16 @@ export async function analyzeWav(filePath) {
   };
 }
 
+async function sliceFrames(h, start, end, readRange) {
+  const frame = (h.channels * h.bitsPerSample) / 8;
+  const totalFrames = Math.floor(h.dataLength / frame);
+  const s = Math.max(0, Math.min(totalFrames, Math.floor(start * h.sampleRate)));
+  const e = Math.max(s, Math.min(totalFrames, Math.ceil(end * h.sampleRate)));
+  const len = (e - s) * frame;
+  const data = len > 0 ? await readRange(h.dataOffset + s * frame, len) : Buffer.alloc(0);
+  return Buffer.concat([wavHeader(len, h.sampleRate, h.channels, h.bitsPerSample), data]);
+}
+
 /** Return a new WAV buffer containing [start, end) seconds of the source file. */
 export async function sliceWav(filePath, start, end) {
   const fh = await fs.open(filePath, 'r');
@@ -98,15 +108,18 @@ export async function sliceWav(filePath, start, end) {
     const head = Buffer.alloc(65536);
     const { bytesRead } = await fh.read(head, 0, head.length, 0);
     const h = parseWavHeader(head.subarray(0, bytesRead));
-    const frame = (h.channels * h.bitsPerSample) / 8;
-    const totalFrames = Math.floor(h.dataLength / frame);
-    const s = Math.max(0, Math.min(totalFrames, Math.floor(start * h.sampleRate)));
-    const e = Math.max(s, Math.min(totalFrames, Math.ceil(end * h.sampleRate)));
-    const len = (e - s) * frame;
-    const data = Buffer.alloc(len);
-    if (len > 0) await fh.read(data, 0, len, h.dataOffset + s * frame);
-    return Buffer.concat([wavHeader(len, h.sampleRate, h.channels, h.bitsPerSample), data]);
+    return await sliceFrames(h, start, end, async (offset, len) => {
+      const data = Buffer.alloc(len);
+      await fh.read(data, 0, len, offset);
+      return data;
+    });
   } finally {
     await fh.close();
   }
+}
+
+/** Return a new WAV buffer containing [start, end) seconds of an in-memory WAV buffer. */
+export async function sliceWavBuffer(buf, start, end) {
+  const h = parseWavHeader(buf.subarray(0, Math.min(buf.length, 65536)));
+  return sliceFrames(h, start, end, async (offset, len) => buf.subarray(offset, offset + len));
 }

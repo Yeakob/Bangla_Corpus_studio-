@@ -19,6 +19,7 @@ import {
 } from '../models/index.js';
 import { requireAuth, allow } from '../middleware/auth.js';
 import { ah, HttpError, slugify, onlySent } from '../utils/helpers.js';
+import { deleteFile, putFile, sendStoredFile } from '../utils/storage.js';
 
 export const speakersRouter = Router();
 speakersRouter.use(requireAuth);
@@ -148,13 +149,14 @@ speakersRouter.post(
     let signedFormPath = existing?.signedFormPath;
     let signedFormMime = existing?.signedFormMime;
     if (req.file) {
-      const dir = path.join(config.uploadDir, 'consent');
-      await fs.mkdir(dir, { recursive: true });
-      const ext = path.extname(req.file.originalname || '').toLowerCase() || '.bin';
-      const finalPath = path.join(dir, `${speaker.speakerId}-${Date.now()}${ext}`);
-      await fs.rename(req.file.path, finalPath);
-      signedFormPath = path.relative(config.uploadDir, finalPath);
-      signedFormMime = req.file.mimetype;
+      try {
+        const ext = path.extname(req.file.originalname || '').toLowerCase() || '.bin';
+        const rel = `consent/${speaker.speakerId}-${Date.now()}${ext}`;
+        signedFormMime = req.file.mimetype;
+        signedFormPath = await putFile(rel, req.file.path, signedFormMime);
+      } finally {
+        await fs.rm(req.file.path, { force: true }).catch(() => {});
+      }
     }
 
     const consent = await Consent.findOneAndUpdate(
@@ -174,8 +176,7 @@ speakersRouter.get(
     const speaker = await findSpeaker(req.params.id);
     const consent = await Consent.findOne({ speaker: speaker._id });
     if (!consent?.signedFormPath) throw new HttpError(404, 'No signed form on file');
-    res.type(consent.signedFormMime || 'application/octet-stream');
-    res.sendFile(path.join(config.uploadDir, consent.signedFormPath));
+    await sendStoredFile(consent.signedFormPath, req, res, consent.signedFormMime || 'application/octet-stream');
   })
 );
 
@@ -198,7 +199,7 @@ speakersRouter.post(
     let deleted = { recordings: 0, utterances: 0 };
     if (deleteData) {
       const recs = await Recording.find({ speaker: speaker._id });
-      for (const r of recs) await fs.rm(path.join(config.uploadDir, r.filePath), { force: true });
+      for (const r of recs) await deleteFile(r.filePath);
       deleted.utterances = (await Utterance.deleteMany({ speaker: speaker._id })).deletedCount;
       deleted.recordings = (await Recording.deleteMany({ speaker: speaker._id })).deletedCount;
     }
